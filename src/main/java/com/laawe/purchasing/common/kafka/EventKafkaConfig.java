@@ -1,11 +1,10 @@
 package com.laawe.purchasing.common.kafka;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.laawe.purchasing.common.dto.LogRequest;
-import com.laawe.purchasing.common.kafka.properties.RequestReplyTopicProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerConfig;
@@ -23,7 +22,6 @@ import org.springframework.kafka.core.DefaultKafkaConsumerFactory;
 import org.springframework.kafka.core.DefaultKafkaProducerFactory;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.core.ProducerFactory;
-import org.springframework.kafka.listener.ConcurrentMessageListenerContainer;
 import org.springframework.kafka.listener.ContainerProperties;
 import org.springframework.kafka.listener.DeadLetterPublishingRecoverer;
 import org.springframework.kafka.listener.DefaultErrorHandler;
@@ -34,10 +32,9 @@ import org.springframework.util.backoff.FixedBackOff;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Properties;
 
 /**
- * Shared Kafka configuration: producers, consumers, listener containers,
+ * Shared Kafka configuration: producers, conditional consumers, listener containers,
  * error handling and serialization settings.
  */
 @Configuration
@@ -50,31 +47,8 @@ public class EventKafkaConfig {
     @Value("${spring.kafka.bootstrap-servers}")
     private String kafkaBootstrapServers;
 
-    @Value("${spring.kafka.consumer.group-id}")
+    @Value("${spring.kafka.consumer.group-id:}")
     private String kafkaConsumerGroup;
-
-    private final RequestReplyTopicProperties requestReplyTopicProperties;
-
-    @Bean
-    public ConsumerFactory<String, Object> consumerFactory() {
-        Map<String, Object> config = new HashMap<>();
-        config.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaBootstrapServers);
-        config.put(ConsumerConfig.GROUP_ID_CONFIG, kafkaConsumerGroup);
-        config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ErrorHandlingDeserializer.class);
-        config.put(ErrorHandlingDeserializer.KEY_DESERIALIZER_CLASS, StringDeserializer.class.getName());
-        config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ErrorHandlingDeserializer.class);
-        config.put(ErrorHandlingDeserializer.VALUE_DESERIALIZER_CLASS, JsonDeserializer.class.getName());
-        config.put(JsonDeserializer.TRUSTED_PACKAGES, "com.laawe.purchasing.*");
-        config.put(JsonDeserializer.USE_TYPE_INFO_HEADERS, false);
-        config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
-        config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
-
-        return new DefaultKafkaConsumerFactory<>(
-                config,
-                new StringDeserializer(),
-                new JsonDeserializer<>(Object.class, false)
-        );
-    }
 
     @Bean
     public ProducerFactory<String, Object> producerFactory() {
@@ -97,16 +71,41 @@ public class EventKafkaConfig {
     }
 
     @Bean
+    @ConditionalOnProperty(prefix = "spring.kafka.consumer", name = "group-id")
+    public ConsumerFactory<String, Object> consumerFactory() {
+        Map<String, Object> config = new HashMap<>();
+        config.put(ConsumerConfig.BOOTSTRAP_SERVERS_CONFIG, kafkaBootstrapServers);
+        config.put(ConsumerConfig.GROUP_ID_CONFIG, kafkaConsumerGroup);
+        config.put(ConsumerConfig.KEY_DESERIALIZER_CLASS_CONFIG, ErrorHandlingDeserializer.class);
+        config.put(ErrorHandlingDeserializer.KEY_DESERIALIZER_CLASS, StringDeserializer.class.getName());
+        config.put(ConsumerConfig.VALUE_DESERIALIZER_CLASS_CONFIG, ErrorHandlingDeserializer.class);
+        config.put(ErrorHandlingDeserializer.VALUE_DESERIALIZER_CLASS, JsonDeserializer.class.getName());
+        config.put(JsonDeserializer.TRUSTED_PACKAGES, "com.laawe.purchasing.*");
+        config.put(JsonDeserializer.USE_TYPE_INFO_HEADERS, false);
+        config.put(ConsumerConfig.ENABLE_AUTO_COMMIT_CONFIG, false);
+        config.put(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "earliest");
+
+        return new DefaultKafkaConsumerFactory<>(
+                config,
+                new StringDeserializer(),
+                new JsonDeserializer<>(Object.class, false)
+        );
+    }
+
+    @Bean
+    @ConditionalOnProperty(prefix = "spring.kafka.consumer", name = "group-id")
     public DeadLetterPublishingRecoverer deadLetterPublishingRecoverer(KafkaTemplate<String, Object> kafkaTemplate) {
         return new DeadLetterPublishingRecoverer(kafkaTemplate);
     }
 
     @Bean
+    @ConditionalOnProperty(prefix = "spring.kafka.consumer", name = "group-id")
     public DefaultErrorHandler errorHandler(DeadLetterPublishingRecoverer dlpr) {
         return new DefaultErrorHandler(dlpr, new FixedBackOff(5000L, 3L));
     }
 
     @Bean(name = "kafkaListenerContainerFactory")
+    @ConditionalOnProperty(prefix = "spring.kafka.consumer", name = "group-id")
     public ConcurrentKafkaListenerContainerFactory<String, LogRequest> kafkaListenerContainerFactory(
             ConsumerFactory<String, LogRequest> logRequestConsumerFactory,
             DefaultErrorHandler errorHandler
@@ -119,29 +118,8 @@ public class EventKafkaConfig {
         return factory;
     }
 
-    /**
-     * Reply container for synchronous request-reply communication.
-     * Only created when a request-reply topic is configured.
-     */
     @Bean
-    @ConditionalOnProperty(prefix = "request-reply-topic", name = "create-log-topic")
-    public ConcurrentMessageListenerContainer<String, Object> replyListenerContainer(
-            ConsumerFactory<String, Object> consumerFactory
-    ) {
-        ContainerProperties containerProperties = new ContainerProperties(requestReplyTopicProperties.getTopics());
-        containerProperties.setGroupId(kafkaConsumerGroup + "-reply");
-        containerProperties.setAckMode(ContainerProperties.AckMode.MANUAL);
-        Properties consumerProperties = new Properties();
-        consumerProperties.setProperty(ConsumerConfig.AUTO_OFFSET_RESET_CONFIG, "latest");
-        containerProperties.setKafkaConsumerProperties(consumerProperties);
-
-        ConcurrentMessageListenerContainer<String, Object> container =
-                new ConcurrentMessageListenerContainer<>(consumerFactory, containerProperties);
-        container.setAutoStartup(false);
-        return container;
-    }
-
-    @Bean
+    @ConditionalOnProperty(prefix = "spring.kafka.consumer", name = "group-id")
     public ConsumerFactory<String, LogRequest> logRequestConsumerFactory() {
         ObjectMapper objectMapper = new ObjectMapper();
         objectMapper.registerModule(new JavaTimeModule());

@@ -10,7 +10,6 @@ public final class CommonConstant {
     public static final String EMPTY = "";
 
     public static final String REQUEST_TOPIC = "request-topic";
-    public static final String REQUEST_REPLY_TOPIC = "request-reply-topic";
 
     private CommonConstant() {
     }
