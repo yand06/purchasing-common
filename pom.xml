@@ -6,7 +6,7 @@
 
     <groupId>com.github.yand06</groupId>
     <artifactId>purchasing-common</artifactId>
-    <version>1.0.3</version>
+    <version>1.0.4</version>
     <packaging>jar</packaging>
     <name>purchasing-common</name>
     <description>Shared library for the purchasing microservices.</description>
