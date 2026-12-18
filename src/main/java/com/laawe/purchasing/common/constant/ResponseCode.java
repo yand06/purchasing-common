@@ -25,6 +25,7 @@ public enum ResponseCode {
     PHONE_NUMBER_EXISTS(HttpStatus.BAD_REQUEST, "02", "response.code.phone_number_exists"),
     INVALID_PASSWORD(HttpStatus.BAD_REQUEST, "02", "response.code.invalid_password"),
     PASSWORD_MUST_BE_DIFFERENT(HttpStatus.BAD_REQUEST, "02", "response.code.password_must_be_different"),
+    WEAK_PASSWORD(HttpStatus.BAD_REQUEST, "02", "response.code.weak_password"),
     TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS, "08", "response.code.too_many_requests"),
     DATA_NOT_FOUND(HttpStatus.NOT_FOUND, "04", "response.code.data_not_found"),
     DATA_ALREADY_EXISTS(HttpStatus.CONFLICT, "05", "response.code.data_already_exists"),
